@@ -1,10 +1,10 @@
-// 물음표 신문: 날짜마다 한 쪽(issue/날짜.html)이 함께 쓰는 기능. 달력, 물음표 치기, 신문 끝(공책·낱말·찾기·안내), 새 신문 알림
+// 물음표 신문: 호마다 한 쪽(issue/날짜.html, 같은 날 둘째 호는 issue/날짜-2.html)이 함께 쓰는 기능. 달력, 물음표 치기, 신문 끝(공책·낱말·찾기·안내), 새 신문 알림
 {
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const el=(t,o={},...k)=>{const e=Object.assign(document.createElement(t),o);e.append(...k);return e};
 const get=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}},put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}};
 const ID=document.documentElement.dataset.issue,W='일월화수목금토',two=n=>String(n).padStart(2,'0');
-const D=s=>new Date(s+'T12:00'),iso=d=>d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate()),ko=s=>{const d=D(s);return `${d.getMonth()+1}월 ${d.getDate()}일 ${W[d.getDay()]}요일`};
+const dy=s=>s.slice(0,10),bu=s=>+s.slice(11)||1,D=s=>new Date(dy(s)+'T12:00'),iso=d=>d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate()),ko=s=>{const d=D(s);return `${d.getMonth()+1}월 ${d.getDate()}일 ${W[d.getDay()]}요일${bu(s)>1?` ${bu(s)}부`:''}`};
 const app=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
 
 // 찾기에서 쓰는 글 토막. 화면을 바꾸기 전에 세어야 어느 쪽에서 세어도 번호가 같다
@@ -12,7 +12,7 @@ const B='p,h2,h3,h4,li,dt,dd,figcaption',blocks=d=>$$(B,$('#paper',d)).filter(e=
 const text=e=>{const c=e.cloneNode(true);$$('svg,.pts',c).forEach(x=>x.remove());return norm(c.textContent)};
 const MINE=blocks(document),DIC=Object.fromEntries($$('.words dt').map(e=>[text(e),text(e.nextElementSibling)]));
 
-$('header.bar').after(el('div',{id:'veil',hidden:true}),el('section',{id:'cal',hidden:true,innerHTML:'<div class="ch"><button type="button" id="pm" aria-label="지난달">‹</button><h2 id="mt"></h2><button type="button" id="nm" aria-label="다음 달">›</button></div><div class="cg" id="cg"></div><p id="cn">색이 칠해진 날에 신문이 있습니다. 빨간 테두리는 오늘, 노란 칸은 지금 보는 신문입니다.</p><button type="button" id="go0"></button>'}),el('p',{id:'say',hidden:true}));
+$('header.bar').after(el('div',{id:'veil',hidden:true}),el('section',{id:'cal',hidden:true,innerHTML:'<div class="ch"><button type="button" id="pm" aria-label="지난달">‹</button><h2 id="mt"></h2><button type="button" id="nm" aria-label="다음 달">›</button></div><div class="cg" id="cg"></div><div id="pick" role="group" hidden></div><p id="cn">색이 칠해진 날에 신문이 있습니다. 빨간 테두리는 오늘, 노란 칸은 지금 보는 신문입니다.</p><button type="button" id="go0"></button>'}),el('p',{id:'say',hidden:true}));
 $('#cal').setAttribute('role','dialog');$('#cal').setAttribute('aria-label','날짜 고르기');$('#say').setAttribute('role','status');
 const words=Object.entries(DIC).map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
 $('#paper').append(el('section',{className:'w',id:'end',innerHTML:`<h2>신문 끝</h2><p class="deck">누르면 이 자리에서 펼쳐집니다.</p>
@@ -29,16 +29,19 @@ document.body.append(el('div',{id:'tip',hidden:true,innerHTML:'<p><b></b><span><
 $('#tip').setAttribute('role','status');$('#fresh').setAttribute('role','status');$('#tip button').onclick=()=>$('#tip').hidden=true;
 
 // 달력
-let ALL=[ID],m;const last=()=>ALL[ALL.length-1],today=()=>iso(new Date),visit=s=>{s===ID?(shut(),scrollTo({top:0,behavior:'instant'})):location.href=s+'.html'};
-const draw=()=>{const y=m.getFullYear(),k=m.getMonth(),ym=y+'-'+two(k+1),t=today(),end=last()>t?last():t;$('#mt').textContent=`${y}년 ${k+1}월`;
- $('#cg').replaceChildren(...[...W].map(x=>el('span',{textContent:x})),...Array.from({length:m.getDay()},()=>el('i')),...Array.from({length:new Date(y,k+1,0).getDate()},(_,i)=>{const s=ym+'-'+two(i+1),b=el('button',{type:'button',textContent:i+1,disabled:!ALL.includes(s),onclick:()=>visit(s)});b.setAttribute('aria-label',ko(s)+(b.disabled?', 신문 없음':'')+(s===t?', 오늘':''));if(s===t)b.className='td';if(s===ID)b.setAttribute('aria-current','date');return b}));
- $('#pm').disabled=ym<=ALL[0].slice(0,7);$('#nm').disabled=ym>=end.slice(0,7);$('#go0').textContent=last()===t?'오늘 신문 보기':'가장 새 신문 보기'};
+let ALL=[ID],INFO={},m;const last=()=>ALL[ALL.length-1],today=()=>iso(new Date),visit=s=>{s===ID?(shut(),scrollTo({top:0,behavior:'instant'})):location.href=s+'.html'};
+const of=s=>ALL.filter(x=>dy(x)===s);
+// 한 날에 두 호가 있으면 달력 아래에서 고른다
+const pick=s=>{const L=s?of(s):[],P=$('#pick');P.hidden=L.length<2;if(P.hidden)return P.replaceChildren();P.setAttribute('aria-label',`${ko(s)} 신문 고르기`);P.replaceChildren(...L.map(i=>{const x=INFO[i],b=el('button',{type:'button',onclick:()=>visit(i)},el('b',{textContent:`${bu(i)}부${x?` 제${x.n}호`:''}`}),el('span',{textContent:x?.t||''}));if(i===ID)b.setAttribute('aria-current','page');return b}))};
+const draw=()=>{const y=m.getFullYear(),k=m.getMonth(),ym=y+'-'+two(k+1),t=today(),end=last()>t?last():t;pick(dy(ID).startsWith(ym)?dy(ID):'');$('#mt').textContent=`${y}년 ${k+1}월`;
+ $('#cg').replaceChildren(...[...W].map(x=>el('span',{textContent:x})),...Array.from({length:m.getDay()},()=>el('i')),...Array.from({length:new Date(y,k+1,0).getDate()},(_,i)=>{const s=ym+'-'+two(i+1),b=el('button',{type:'button',textContent:i+1,disabled:!of(s).length,onclick:()=>{const L=of(s);if(L.length<2)return visit(L[0]);pick(s);$('#pick').scrollIntoView({block:'nearest'});$('#pick button').focus({preventScroll:true})}});b.setAttribute('aria-label',ko(s)+(b.disabled?', 신문 없음':of(s).length>1?`, 신문 ${of(s).length}부`:'')+(s===t?', 오늘':''));if(s===t)b.className='td';if(s===dy(ID))b.setAttribute('aria-current','date');return b}));
+ $('#pm').disabled=ym<=ALL[0].slice(0,7);$('#nm').disabled=ym>=end.slice(0,7);$('#go0').textContent=dy(last())===t?'오늘 신문 보기':'가장 새 신문 보기'};
 const open=()=>{m=D(ID.slice(0,7)+'-01');draw();$('#cal').hidden=$('#veil').hidden=false;$('#day').setAttribute('aria-expanded','true');$('#cg [aria-current]')?.focus({preventScroll:true})};
 const shut=()=>{if($('#cal').hidden)return;$('#cal').hidden=$('#veil').hidden=true;$('#day').setAttribute('aria-expanded','false');$('#day').focus({preventScroll:true})};
 $('#day').onclick=()=>$('#cal').hidden?open():shut();$('#veil').onclick=shut;addEventListener('keydown',e=>{if(e.key==='Escape'){shut();$('#tip').hidden=true}});
 $('#pm').onclick=()=>{m.setMonth(m.getMonth()-1);draw()};$('#nm').onclick=()=>{m.setMonth(m.getMonth()+1);draw()};$('#go0').onclick=()=>visit(last());
 const late=()=>{const t=today(),on=ID===last()&&ID<t;$('#say').hidden=!on;$('#say').textContent=on?`${ko(t)} 신문은 아직 안 나왔습니다. 가장 새 신문을 보여 드립니다.`:''};
-const list=()=>fetch('../issues.json').then(r=>r.ok?r.json():Promise.reject()).then(j=>{ALL=[...new Set([...j.issues.map(x=>x.id),ID])].sort();late();if(!$('#cal').hidden)draw()}).catch(()=>{});list();
+const list=()=>fetch('../issues.json').then(r=>r.ok?r.json():Promise.reject()).then(j=>{INFO=Object.fromEntries(j.issues.map(x=>[x.id,x]));ALL=[...new Set([...j.issues.map(x=>x.id),ID])].sort();late();if(!$('#cal').hidden)draw()}).catch(()=>{});list();
 
 // 모르는 낱말에 물음표
 const QK='mulumpyo-q-'+ID;let Q=get(QK)||[],n=0;const had=new Map(Q.map(x=>[x[0],x[3]])),bare=s=>s.match(/[가-힣A-Za-z0-9]+(?:[.%]+[가-힣A-Za-z0-9]+)*/)?.[0]||s;
@@ -53,7 +56,7 @@ $$('[data-keep]').forEach(e=>LAB[e.id]=e.dataset.l||e.getAttribute('aria-label')
 const wrote=id=>{const s=get('mulumpyo-'+id)||{},l=get('mulumpyo-l-'+id)||{},q=get('mulumpyo-q-'+id)||[],o=[];if(q.length)o.push(['물음표 친 낱말',q.map(x=>x[2]?`${x[1]}: ${x[2]}`:x[1]).join('\n')]);
  for(const [k,v] of Object.entries(s.f||{}))if(v?.trim())o.push([l[k]||'적은 글',v.trim()]);
  for(const [k,v] of Object.entries(s.txt||{}))if(v?.trim()){const [a,b]=k.split('-');o.push([`${l['tp'+a]||'내 글'}, ${R[b]||''}`,v.trim()])}return o};
-const book=()=>{let K=[];try{K=Object.keys(localStorage)}catch{}const ids=[...new Set(K.map(k=>k.match(/^mulumpyo-(?:q-)?(\d{4}-\d\d-\d\d)$/)?.[1]).filter(Boolean))].sort().reverse();return ids.map(i=>[i,wrote(i)]).filter(x=>x[1].length)};
+const book=()=>{let K=[];try{K=Object.keys(localStorage)}catch{}const ids=[...new Set(K.map(k=>k.match(/^mulumpyo-(?:q-)?(\d{4}-\d\d-\d\d(?:-\d)?)$/)?.[1]).filter(Boolean))].sort().reverse();return ids.map(i=>[i,wrote(i)]).filter(x=>x[1].length)};
 const note=()=>{const L=book();$('#nbtn').hidden=!L.length;$('#cnote').textContent='';$('#nb').replaceChildren(...L.length?L.flatMap(([i,w])=>[el('h3',{textContent:ko(i)}),...w.flatMap(([a,b])=>[el('dt',{textContent:a}),el('dd',{textContent:b})])]):[el('dd',{textContent:'아직 적은 글이 없습니다.'})])};
 $('#note').addEventListener('toggle',()=>{if($('#note').open)note()});
 $('#ncopy').onclick=()=>navigator.clipboard.writeText(book().map(([i,w])=>`[물음표 신문 ${ko(i)}]\n`+w.map(x=>x.join('\n')).join('\n\n')).join('\n\n\n')).then(()=>$('#cnote').textContent='복사했습니다. 붙여 넣어 보내세요.').catch(()=>{getSelection().selectAllChildren($('#nb'));$('#cnote').textContent='아래 글을 골라 두었습니다. 길게 눌러 복사해 주세요.'});

@@ -1,5 +1,5 @@
 // 인터넷이 없을 때를 맡는다. 새 호를 낼 때는 고치지 않아도 된다(app.js, app.css 를 크게 바꾸면 SHELL 숫자를 올린다)
-const P='mulumpyo-',SHELL=P+'shell-v2',KEEP=P+'issues',FONT=P+'fonts-1',HOME=self.registration.scope;
+const P='mulumpyo-',SHELL=P+'shell-v3',KEEP=P+'issues',FONT=P+'fonts-1',HOME=self.registration.scope;
 const CORE=['./','app.js','app.css','issues.json','manifest.webmanifest','icons/icon-192.png'],FONTS=['fonts.css','dohyeon.woff2','noto-400.woff2','noto-700.woff2'].map(f=>'fonts/'+f);
 const fresh=l=>l.map(f=>new Request(f,{cache:'reload'}));
 self.addEventListener('install',e=>e.waitUntil((async()=>{
