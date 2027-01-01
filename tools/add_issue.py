@@ -2,6 +2,7 @@
 """새 호를 공개 앱에 싣는다.
 
   python3 tools/add_issue.py 2027-01-03 공개판.html [--pages 8]
+  python3 tools/add_issue.py 2027-01-03-2 공개판.html      같은 날 둘째 호(화면에는 「2부」)
 
 공개판.html 은 next_issue.py 의 초안을 새로 쓴 것이거나, 제작 틀이 만든 한 쪽(부모용 화면을 뺀 것)이다.
 앞의 것은 지난 호의 글이 남았는지, 정답이 맞물리는지 살핀 뒤 싣는다. 뒤의 것은 먼저
@@ -42,8 +43,17 @@ def one(t, pattern, what):
 
 
 def korean(day):
-    d = datetime.date.fromisoformat(day)
-    return f'{d.month}월 {d.day}일 {"월화수목금토일"[d.weekday()]}요일'
+    d = datetime.date.fromisoformat(day[:10])
+    return f'{d.month}월 {d.day}일 {"월화수목금토일"[d.weekday()]}요일' + (f' {day[11:]}부' if day[10:] else '')
+
+
+def check_day(day, have):
+    """2027-01-03 또는 같은 날 다음 호 2027-01-03-2 꼴만 받는다. 2부는 1부가 있어야 한다."""
+    m = re.fullmatch(r'(\d{4}-\d\d-\d\d)(?:-([2-9]))?', day)
+    if not m:
+        stop(f'날짜는 2027-01-03 이나 2027-01-03-2 처럼 적습니다: {day}')
+    if m[2] and (m[1] if m[2] == '2' else f'{m[1]}-{int(m[2]) - 1}') not in have:
+        stop(f'{m[1]} 의 앞 호가 없어 {m[2]}부를 낼 수 없습니다')
 
 
 def stamp(t, day, n, pages):
@@ -213,6 +223,7 @@ def main():
     a.add_argument('--pages', type=int)
     a = a.parse_args()
     book = json.loads((HERE / 'issues.json').read_text()) if (HERE / 'issues.json').exists() else {'issues': []}
+    check_day(a.day, [x['id'] for x in book['issues']])
     old = [x for x in book['issues'] if x['id'] == a.day]
     last = max((x['id'] for x in book['issues']), default='')
     if not old and a.day < last:
